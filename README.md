@@ -6,6 +6,8 @@
 
 > 🐳 **一键部署**：`docker compose up -d`（API `8000` / Web `8080`）；`./data` 与 `mysql_data` 持久化；见 [`DEPLOY.md`](DEPLOY.md)。
 
+> 🧠 **记忆层实现见 [Anchorline](https://github.com/starfadeaway/anchorline)**（L0–L3 记忆、supersedes 冲突链、154+14 题评测 + 173 项测试）；本仓库只复用其检索组件做对照。
+
 ![问答界面](docs/screenshot-chat.png)
 
 | 维度 | 结果 | 出处 |

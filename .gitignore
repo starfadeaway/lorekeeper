@@ -133,3 +133,6 @@ jieba.cache
 # data/runs/ 是运行时快照（交付物断点续跑），可删除重跑。
 # 测试必须注入 InMemorySnapshotStore —— 2026-10-31 实测：P0 用例一次写进 38 个假快照。
 data/runs/
+
+# 评测集原文（含 gold session，文件头写明不入库）
+pilot10.md
