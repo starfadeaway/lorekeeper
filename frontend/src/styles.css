@@ -1761,8 +1761,13 @@ button.mini {
    几乎看不见；浅色主题下它是 #fff，压在近白侧栏上同样看不见。
    选中项没这个问题：`.nav-item.active` 权重 (0,2,0) 压得住本条。
    所以现象是「只有未选中的页签变暗」—— 不要误判成主题配色问题。
+
+   ⚠️ `.hit-title`（检索调试台的命中标题）是同一个坑的第二个受害者：
+   它是**透明底的文字按钮**，颜色要 accent，却被这条规则盖成 `--on-accent`
+   （深色主题下是 #04222a 深墨，压在深靛卡片上几乎看不见）。
+   权重同为 (0,1,0) 且本条更靠后 —— 与 `.nav-item` 完全一样的成因。
    ========================================================================== */
-:where(button):not(.ghost, .icon-btn, .danger, .seg, .sample, .nav-item) {
+:where(button):not(.ghost, .icon-btn, .danger, .seg, .sample, .nav-item, .hit-title) {
   color: var(--on-accent);
 }
 
