@@ -962,6 +962,125 @@ body {
   font-family: var(--mono);
 }
 
+/* ---------- 检索调试台：标题可点开整页，wiki 外链降为次要动作 ----------
+   标题从 <a> 改成了 <button>：点它应该看**本地库里的整页**，而不是跳走。
+   全局 button 规则会给它铺强调色底，这里必须逐项复位。 */
+.hit-title {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  cursor: pointer;
+  text-align: left;
+}
+.hit-title:hover {
+  filter: none;
+  text-decoration: underline;
+}
+/* 选择器要压过上面的 `.hit-head a`（0,1,1），所以写成两级 */
+.hit-head .hit-wiki {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hit-head .hit-wiki:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+/* ---------- 整页弹窗 ---------- */
+.page-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.page-modal {
+  width: min(880px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface-solid);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lg);
+}
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.page-head h2 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--text-strong);
+}
+.page-head p {
+  margin: 4px 0 0;
+  font-size: 12px;
+}
+.page-actions {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.page-wiki {
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.page-wiki:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.page-body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  min-height: 0;
+}
+.page-section + .page-section {
+  margin-top: 18px;
+}
+.page-section h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+/* 命中片段所在的小节：让"这条 chunk 在整页的哪一节"一眼可见 */
+.page-section.is-hit {
+  border-left: 2px solid var(--accent);
+  padding-left: 12px;
+  margin-left: -14px;
+}
+.page-section.is-hit h3 {
+  color: var(--accent);
+}
+.page-text {
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.page-note {
+  margin-top: 18px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
 /* ==========================================================================
    按钮
    ========================================================================== */

@@ -11,7 +11,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import APIRouter, FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -23,6 +23,7 @@ from app.agent.tools import ToolContext, get_schemas
 from app.core.config import get_settings
 from app.llm.client import get_llm
 from app.retrieval.hybrid import RetrievalConfig, get_retriever, reset_retriever
+from app.retrieval.page_view import assemble_page
 from app.store.db import close_db, db_status, init_db
 from app.store.vector_store import get_vector_store
 
@@ -379,6 +380,51 @@ async def retrieve(req: RetrieveRequest) -> dict:
             for i, h in enumerate(hits, 1)
         ],
     }
+
+
+@api_router.get("/page")
+async def page(
+    title: str = Query(..., min_length=1, description="页面标题，与命中里的 page_title 一致"),
+    game: str | None = None,
+    variant: str = "base",
+    embed_model: str | None = None,
+) -> dict:
+    """从**本地向量库**取一整页正文，检索调试台点标题时用。
+
+    为什么不去现抓 wiki：那会让演示依赖网络与 wiki 限流（最小间隔 6 秒），
+    而且抓回来的可能是**比入库更新的版本** —— 界面显示的和检索吃进去的不是一个快照，
+    现场没人说得清该信哪个。读本地库则必然是同一份快照。
+
+    入参约定：
+    - `game` / `variant` / `embed_model` 要与产生这条命中的检索配置一致，
+      否则读到的是另一个实验分支的语料。前端目前都不传，走的正是 `/retrieve` 的同一套默认值。
+    - `title` 是**精确**匹配（`page_title` 的 `$in`），不是模糊搜索 —— 命中里给的就是精确标题。
+
+    返回 `{title, game, url, last_revision_ts, chunk_count, char_count, sections[]}`：
+    `sections[].section` 是小节路径（如「搭配推荐 > 遗器说明」），`text` 是该小节拼好的正文
+    （已剥掉索引前缀、已去掉小节内的整句重叠，细节见 `retrieval/page_view.py`）。
+
+    404 只有一种含义：**这个 collection 里没有这一页**。可能是标题写错，
+    也可能是该 variant 根本没抓过这一页 —— 所以 detail 里带上 game 与 variant。
+    """
+    t = title.strip()
+    if not t:
+        raise HTTPException(400, "title 不能为空白")
+    g = game or _settings.game_primary
+    store = get_vector_store(_settings)
+    col = store.get_collection(g, embed_model, variant)
+    where = store.build_where(game=g, page_titles=[t])
+    # to_thread：`col.get` 是同步的（NumPy 扫内存、Lance 走全表扫 + where 下推），
+    # 直接放在事件循环里会把并发中的问答请求一起卡住。
+    data = await asyncio.to_thread(col.get, where=where, include=("documents", "metadatas"))
+    ids = list(data.get("ids") or [])
+    if not ids:
+        raise HTTPException(404, f"本地库里没有这一页：{t}（game={g}, variant={variant}）")
+    # 与 `_load_corpus` 同样的兜底：include 没被认账时 documents/metadatas 是**空列表**而不是
+    # 等长的空串，直接 zip 会把行数截短到 0，于是拼页反而报"没有分片"。
+    docs = list(data.get("documents") or [""] * len(ids))
+    metas = list(data.get("metadatas") or [{}] * len(ids))
+    return assemble_page(list(zip(ids, docs, metas, strict=False)))
 
 
 def _build_agent(req: ChatRequest) -> tuple[ReActAgent, ToolContext]:

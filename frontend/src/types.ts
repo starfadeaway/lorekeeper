@@ -44,6 +44,36 @@ export interface RetrieveResponse {
   hits: RetrieveHit[]
 }
 
+/**
+ * 一整页正文里的一个小节。
+ *
+ * `section` 是标题路径（如「搭配推荐 > 遗器说明」），`text` 是该小节**已经拼好**的正文：
+ * 后端剥掉了索引前缀、去掉了小节内的整句重叠，前端直接展示即可，不要再加工。
+ */
+export interface PageSection {
+  section: string
+  text: string
+}
+
+/**
+ * `GET /api/page` 的响应：从**本地向量库**取回的一整页。
+ *
+ * 为什么不是 wiki 外链：外链打开的是线上最新版，而检索吃进去的是入库那一刻的快照，
+ * 两者可能不是同一版 —— 演示时说不清该信哪个。本地库则必然同一份快照。
+ *
+ * 注意 `char_count` 不等于 wiki 原文字数：入库时短于 40 字的碎片会被丢掉，
+ * 所以拼出来的正文可能比原文短，中间有缺口。这是入库时就有的，不是接口的 bug。
+ */
+export interface PageView {
+  title: string
+  game: string
+  url: string
+  last_revision_ts: string
+  chunk_count: number
+  char_count: number
+  sections: PageSection[]
+}
+
 /** SSE 事件：与后端 agent/react.py 里 yield 的 event 名一一对应 */
 export type StreamEvent =
   | { event: 'tool_start'; data: { name: string; args: Record<string, unknown> } }

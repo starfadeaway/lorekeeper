@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { FALLBACK_GAMES, retrieve } from '../api'
-import type { Health, RetrieveHit } from '../types'
+import { createPortal } from 'react-dom'
+import { FALLBACK_GAMES, getPage, retrieve } from '../api'
+import type { Health, PageView, RetrieveHit } from '../types'
 
 interface Result {
   query: string
@@ -31,6 +32,13 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // 整页弹窗：pageReq 非 null 即"弹窗开着"。
+  // 单独存一份请求而不是只存结果，是因为加载中/失败时也要有东西可显示。
+  const [pageReq, setPageReq] = useState<{ title: string; section: string } | null>(null)
+  const [page, setPage] = useState<PageView | null>(null)
+  const [pageBusy, setPageBusy] = useState(false)
+  const [pageError, setPageError] = useState<string | null>(null)
+
   // 游戏列表同样由后端下发，不在前端写死
   const games = useMemo(() => Object.entries(health?.games ?? FALLBACK_GAMES), [health])
   useEffect(() => {
@@ -60,6 +68,43 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
       setBusy(false)
     }
   }
+
+  const closePage = () => {
+    setPageReq(null)
+    setPage(null)
+    setPageError(null)
+  }
+
+  /**
+   * 从**本地向量库**取整页正文。
+   *
+   * 不去现抓 wiki 的原因：外链打开的是线上最新版，检索吃进去的是入库快照，
+   * 两者可能不是同一版 —— 演示时说不清该信哪个。读本地库则必然同一份快照，
+   * 而且不依赖网络与 wiki 限流。
+   */
+  const openPage = async (h: RetrieveHit) => {
+    setPageReq({ title: h.page_title, section: h.section })
+    setPage(null)
+    setPageError(null)
+    setPageBusy(true)
+    try {
+      setPage(await getPage({ title: h.page_title, game }))
+    } catch (e) {
+      setPageError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setPageBusy(false)
+    }
+  }
+
+  // Esc 关弹窗。只在弹窗开着时挂监听，避免平时白占一个全局 handler。
+  useEffect(() => {
+    if (!pageReq) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closePage()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [pageReq])
 
   return (
     <div className="retrieve">
@@ -165,12 +210,30 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
                     {h.score.toFixed(4)}
                   </span>
                   <span className="src">{h.source}</span>
-                  <a href={h.url} target="_blank" rel="noreferrer">
+                  {/* 标题 = 看本地库里的整页；wiki 外链降为次要动作。
+                      原来这里是标题直接链到 wiki，点一下就跳走，看不到任何正文。 */}
+                  <button
+                    className="hit-title"
+                    onClick={() => openPage(h)}
+                    title="查看本地向量库里的整页正文"
+                  >
                     {h.page_title}
-                  </a>
+                  </button>
                   <span className="section">{h.section}</span>
+                  <a
+                    className="hit-wiki"
+                    href={h.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="打开 wiki 原文（线上最新版，可能与入库快照不同）"
+                  >
+                    wiki ↗
+                  </a>
                 </div>
-                <div className="hit-text">{h.text.slice(0, 220)}</div>
+                {/* 整段命中正文原样展示。早先这里是 slice(0, 220)：
+                    实测单块 480~520 字，被砍到 220 且没有省略号也没有展开，
+                    看上去就是「资料不全」。 */}
+                <div className="hit-text">{h.text}</div>
                 <div className="hit-foot">
                   <code>{h.chunk_id}</code>
                   {h.last_revision_ts && <span className="muted">修订 {h.last_revision_ts}</span>}
@@ -180,6 +243,66 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
           </div>
         </>
       )}
+
+      {pageReq &&
+        // portal 到 body：.retrieve 上有入场动画，动画期间 transform 会让它变成
+        // fixed 定位的包含块，弹窗会被关在面板里而不是盖住整个视口。
+        createPortal(
+          <div className="page-scrim" onClick={closePage}>
+            <div
+              className="page-modal"
+              role="dialog"
+              aria-label={`${pageReq.title} 整页正文`}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <header className="page-head">
+                <div>
+                  <h2>{pageReq.title}</h2>
+                  <p className="muted">
+                    {page
+                      ? `本地库 ${page.chunk_count} 个分片 · ${page.char_count} 字${
+                          page.last_revision_ts ? ` · 页面修订 ${page.last_revision_ts}` : ''
+                        }`
+                      : '　'}
+                  </p>
+                </div>
+                <div className="page-actions">
+                  {page?.url && (
+                    <a className="page-wiki" href={page.url} target="_blank" rel="noreferrer">
+                      wiki 原文 ↗
+                    </a>
+                  )}
+                  <button className="icon-btn" onClick={closePage} aria-label="关闭">
+                    ✕
+                  </button>
+                </div>
+              </header>
+
+              <div className="page-body">
+                {pageBusy && <p className="muted">正在从本地库取整页…</p>}
+                {pageError && <div className="error">取整页失败：{pageError}</div>}
+                {page?.sections.map((s, i) => (
+                  <section
+                    key={`${s.section}-${i}`}
+                    className={
+                      s.section === (pageReq.section || '正文') ? 'page-section is-hit' : 'page-section'
+                    }
+                  >
+                    <h3>{s.section}</h3>
+                    <div className="page-text">{s.text}</div>
+                  </section>
+                ))}
+                {page && (
+                  <p className="page-note muted">
+                    正文来自本地向量库，与检索结果是同一份入库快照。入库时短于 40 字的碎片已被丢弃，
+                    所以这里可能比 wiki 原文略短。
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   )
 }

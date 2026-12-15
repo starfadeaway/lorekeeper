@@ -12,7 +12,11 @@ from dataclasses import dataclass, field
 
 # MediaWiki 标题：== 角色定位 == / === 技能 === / ==== 精通 加成 ====
 HEADING_RE = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$")
-SENT_SPLIT_RE = re.compile(r"(?<=[。！？；!?;])")
+# 句末标点。切句（下面的正则）与「判断两块之间的重叠是不是整句」
+# （`retrieval/page_view.py` 拼整页时用）共用这一份字符集 ——
+# 两处各写一遍的话，那边一旦漂了，整页去重会**静默失效**（正文重复而不报错）。
+SENT_END_CHARS = "。！？；!?;"
+SENT_SPLIT_RE = re.compile(f"(?<=[{SENT_END_CHARS}])")
 
 
 @dataclass

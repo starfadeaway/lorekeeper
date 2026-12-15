@@ -4,6 +4,7 @@ import type {
   DeliverableProgressEvent,
   DeliverableResponse,
   Health,
+  PageView,
   RetrieveResponse,
   RunRecord,
   StreamEvent,
@@ -40,6 +41,22 @@ export const retrieve = (body: {
   /** 只在这些页面里检索；留空 = 全库 */
   page_titles?: string[]
 }) => json<RetrieveResponse>('/retrieve', { method: 'POST', body: JSON.stringify(body) })
+
+/**
+ * 取一整页正文（来自**本地向量库**，不是现抓 wiki）。
+ *
+ * `URLSearchParams` 而不是手工拼串：wiki 标题里真的有 `&` `/` `·` 这类字符，
+ * 手工拼会被当成参数分隔符，后端收到截断的标题 → 404，而界面上只显示
+ * 「本地库里没有这一页」，看不出是编码问题。
+ *
+ * `variant` 省略就不带这个参数，让后端走与 `/retrieve` 相同的默认值 ——
+ * 两边默认不一致的话，弹窗显示的会是另一个实验分支的语料。
+ */
+export const getPage = (params: { title: string; game: string; variant?: string }) => {
+  const qs = new URLSearchParams({ title: params.title, game: params.game })
+  if (params.variant) qs.set('variant', params.variant)
+  return json<PageView>(`/page?${qs.toString()}`)
+}
 
 /**
  * 交付物任务。**这是个慢接口**（实测 6 个子任务约 30-60s），
