@@ -32,7 +32,13 @@ export interface RetrieveHit {
   source: string
   page_title: string
   section: string
+  /** 入库原文（含 `标题（小节）` 前缀）—— 检索真正吃进去的就是它，排障看这个。 */
   text: string
+  /**
+   * 同一段文本，只是把被行内模板（图标、链接）打断的句子接回了一行，仅用于展示。
+   * 旧版本后端不会给这个字段，所以是可选的，前端要能回落到 `text`。
+   */
+  display_text?: string
   url: string
   last_revision_ts: string
 }

@@ -131,6 +131,9 @@ async def test_retrieve_返回带来源的命中(monkeypatch):
     assert hit["rank"] == 1
     assert hit["source"] == "bm25"
     assert hit["page_title"] and hit["url"]
+    # text 必须是入库原文；display_text 只是把断行合并后的展示副本。
+    # 这条假命中没有换行，两者应当逐字相同。
+    assert hit["display_text"] == hit["text"] == "三月七 突破材料 1200"
 
 
 async def test_chat_非流式返回结构化字段(monkeypatch):

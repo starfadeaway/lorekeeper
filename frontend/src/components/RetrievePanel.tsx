@@ -230,10 +230,17 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
                     wiki ↗
                   </a>
                 </div>
-                {/* 整段命中正文原样展示。早先这里是 slice(0, 220)：
+                {/* 整段命中正文展示。早先这里是 slice(0, 220)：
                     实测单块 480~520 字，被砍到 220 且没有省略号也没有展开，
-                    看上去就是「资料不全」。 */}
-                <div className="hit-text">{h.text}</div>
+                    看上去就是「资料不全」。
+                    现在优先用 display_text（后端把被行内模板打断的句子接回了一行），
+                    拿不到就退回 text —— 那是入库原文，一字未改。 */}
+                <div
+                  className="hit-text"
+                  title="已把被行内模板打断的句子接回一行；入库原文见接口返回的 text 字段"
+                >
+                  {h.display_text ?? h.text}
+                </div>
                 <div className="hit-foot">
                   <code>{h.chunk_id}</code>
                   {h.last_revision_ts && <span className="muted">修订 {h.last_revision_ts}</span>}
@@ -294,8 +301,9 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
                 ))}
                 {page && (
                   <p className="page-note muted">
-                    正文来自本地向量库，与检索结果是同一份入库快照。入库时短于 40 字的碎片已被丢弃，
-                    所以这里可能比 wiki 原文略短。
+                    正文来自本地向量库，与检索结果是同一份入库快照。为便于阅读，被行内模板
+                    （图标、链接）打断的句子已接回一行，列表与段落保持原样。入库时短于 40
+                    字的碎片已被丢弃，所以这里可能比 wiki 原文略短。
                   </p>
                 )}
               </div>

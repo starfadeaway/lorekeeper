@@ -34,6 +34,23 @@ wiki 是持续被编辑的，两者一旦不同，演示时就变成「系统答
 这条规则的失败方向也是安全的：万一将来 chunker 改成非整句重叠，这里会**匹配不上**
 （正文重复，肉眼可见），而不是**匹配错**（正文被吃掉，无声无息）。
 
+## 断行为什么要合并，而且只在这里合并
+
+入库清洗时，`template_parser._template_to_text()` 会给**每一个**展平后的模板
+首尾各补一个换行（它本意是保住 section 边界：相邻两个模板不能被拼进同一段）。
+但 `{{图标|停转的萨尔索图}}`、`{{link|藿藿/攻略；藿藿}}` 这类**行内**模板也被
+同样对待，于是原文里好好的一句话被切成碎片：
+
+    原文：  但是一般来说，{{图标|停转的萨尔索图}}和{{图标|繁星竞技场}}提供的暴击率…
+    入库后：但是一般来说，\\n停转的萨尔索图\\n和\\n繁星竞技场\\n提供的暴击率…
+
+实测 sr 库 706 页里，22714 行中有 3743 处断行属于这种「句子没说完就换行」。
+整页弹窗是给人读的，所以在这里把它们接回一行。
+
+**为什么不在清洗器里修**：那会改变入库文本 → 切分结果变 → 全部 chunk_id 错位 →
+既有评测产物的 p 值不可复现，而且要重算全部 embedding。弹窗这一层合并是纯展示，
+不动库、不动检索、不影响任何实验口径。
+
 ## 已知的、这里修不了的缺口
 
 - `min_len=40` 的短块在入库前就被丢弃了，所以拼出来的整页**可能比原文短**，
@@ -46,9 +63,21 @@ wiki 是持续被编辑的，两者一旦不同，演示时就变成「系统答
 """
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 
 from app.ingest.chunker import SENT_END_CHARS
+
+#: 行首出现这些字符 = 这一行是列表项 / 缩进 / 表格骨架，不是被切断的句子，必须另起一行。
+#: `*` `#` `:` `;` 是 MediaWiki 的列表与缩进；`!` `|` `{` 是表格骨架；
+#: `-` 是 `|-`（表格行分隔）被清洗器吃掉竖线之后剩下的那一截。
+_LINE_MARKERS = "*#:;!|{-"
+
+#: 上一行以这些字符结尾 = 这句话已经说完，下一行应当另起一段。
+#: 直接复用 chunker 的句末标点集 —— 两处各写一份的话，那边一改这里就会跟着漂，
+#: 而「句末标点」在这两个地方本来就是同一个概念。只额外补一个省略号：
+#: 中文里「……」通常也收着一句话。
+_PARAGRAPH_END = SENT_END_CHARS + "…"
 
 
 def strip_index_prefix(doc: str, page_title: str, section: str) -> str:
@@ -108,6 +137,73 @@ def _overlap_len(acc: str, nxt: str) -> int:
     return 0
 
 
+def _starts_new_line(line: str) -> bool:
+    """这一行是不是「本来就该另起一行」（列表项 / 缩进 / 表格骨架）。"""
+    s = line.lstrip()
+    return bool(s) and s[0] in _LINE_MARKERS
+
+
+def _ends_sentence(line: str) -> bool:
+    """上一行是不是已经把话说完了。"""
+    s = line.rstrip()
+    return bool(s) and s[-1] in _PARAGRAPH_END
+
+
+def join_broken_lines(text: str) -> str:
+    """把被行内模板打断的句子接回一行，段落、列表、缩进原样保留。
+
+    判断只有三条，按顺序来：
+
+    1. **空行 = 段落分隔**，永远保留 —— 展平后的相邻模板之间本来就隔一个空行，
+       那是有意义的结构，不能拍平。
+    2. **行首是列表/缩进/表格标记** → 另起一行。列表项不能被上一句话吃掉。
+    3. **上一行以句末标点结尾** → 另起一行。这句话已经说完，下一行是新的一段。
+
+    三条都不满足，说明上一行停在句子中间（也就是被 `{{图标|…}}` 这类行内模板
+    切断的地方），直接接到上一行末尾 —— 中文词间不需要空格。
+
+    失败方向是安全的：判断错了最多是「该换行的地方没换」或「该接的地方没接」，
+    两种都是**看得见**的排版问题，不会吃掉任何一个字符。
+    """
+    if "\n" not in text:
+        return text
+
+    out: list[str] = []
+    # 只认**纯换行**（`\n{2,}`），不用 `\n\s*\n`：这样除了换行符本身，
+    # 一个字符都不会被吃掉，可以用一个不变量钉死
+    # ——「去掉所有换行后，合并前后必须逐字相同」（见 tests/test_page_view.py）。
+    for para in re.split(r"\n{2,}", text):
+        merged: list[str] = []
+        for line in para.split("\n"):
+            if not merged:
+                merged.append(line)
+                continue
+            prev = merged[-1]
+            if _starts_new_line(line) or _ends_sentence(prev):
+                merged.append(line)
+            else:
+                merged[-1] = prev + line
+        out.append("\n".join(merged))
+    return "\n\n".join(out)
+
+
+def join_hit_text(text: str, page_title: str, section: str) -> str:
+    """给命中卡片用的展示文本：前缀行原样保留，正文里的断行合并。
+
+    命中卡片显示的是 `chunk_to_index_text()` 的产物，`embed_mode=title` 时第一行是
+    `标题（小节）` 前缀。这一行**不能**参与合并 —— 它以「）」结尾，既不是句末标点
+    也不是列表标记，按 `join_broken_lines` 的规则会被并进正文第一行，变成
+    「太空封印站（搭配推荐 > 遗器说明）只要是倍率为攻击力的输出角色…」，
+    前缀本来是给人定位小节用的，粘在正文前面反而读不出来。
+
+    所以这里先把前缀摘出来、只合并正文，再把前缀原样接回去。
+    `text` 本身不动 —— 调试台还要能看见检索真实吃进去的原文。
+    """
+    body = strip_index_prefix(text, page_title, section)
+    prefix = text[: len(text) - len(body)]
+    return prefix + join_broken_lines(body)
+
+
 def assemble_page(rows: Sequence[tuple[str, str, dict]]) -> dict:
     """把一页的全部分片拼成按小节分段的正文。
 
@@ -139,6 +235,11 @@ def assemble_page(rows: Sequence[tuple[str, str, dict]]) -> dict:
         acc += text[_overlap_len(acc, text):]
     if cur_section is not None:
         sections.append({"section": cur_section, "text": acc})
+
+    # 断行合并必须放在**最后**做：去重是在原始分片文本上按字符比对的，
+    # 先合并再去重就对不上了（合并会改变行结构，也可能在两块之间造出新的"重叠"）。
+    for sec in sections:
+        sec["text"] = join_broken_lines(sec["text"])
 
     return {
         "title": str(first.get("page_title", "")),

@@ -11,12 +11,21 @@
 3. 段与段之间**没有**重叠，跨小节去重是错的。
 
 这三条都能在纯函数层面钉死，不需要向量库、不需要临时目录，所以这里的测试全部离线。
+
+4. 拼好之后还要把**被行内模板打断的句子接回一行**（`{{图标|…}}` 展平时首尾各补一个换行，
+   原文的一句整话会被切成好几行）。这条同样只能靠样例钉死：接错位置是排版问题，
+   看一眼就知道，但漏掉就会让整页读起来像被撕过。
 """
 from __future__ import annotations
 
 import pytest
 
-from app.retrieval.page_view import assemble_page, strip_index_prefix
+from app.retrieval.page_view import (
+    assemble_page,
+    join_broken_lines,
+    join_hit_text,
+    strip_index_prefix,
+)
 
 TITLE = "奔狼的都蓝王朝"
 
@@ -127,3 +136,104 @@ def test_返回页面的来源字段与分片数():
     assert page["last_revision_ts"] == "2026-02-20T02:13:56Z"
     assert page["chunk_count"] == 2
     assert page["char_count"] == sum(len(s["text"]) for s in page["sections"])
+
+
+# --------------------------------------------------------------------------- #
+# 断行合并
+# --------------------------------------------------------------------------- #
+
+def test_行内模板打断的句子被接回一行():
+    # 原文是「但是一般来说，{{图标|停转的萨尔索图}}和{{图标|繁星竞技场}}提供的…」
+    # 入库清洗给每个模板首尾补了换行，于是句子被切成五行。
+    text = (
+        "但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n"
+        "提供的暴击率和增伤相比于攻击力稀释度更小，提升更大。"
+    )
+    assert join_broken_lines(text) == (
+        "但是一般来说，停转的萨尔索图和繁星竞技场提供的暴击率和增伤相比于攻击力稀释度更小，提升更大。"
+    )
+
+
+def test_句末标点之后的换行保留():
+    # 上一行以「。」结尾说明这段话说完了，下一行是原文里的另一个段落（源头的 <br>）。
+    text = "提升更大。\n类似赛道中也实装了\n苍穹战线格拉默\n，速度需要至少达到135。"
+    assert join_broken_lines(text) == (
+        "提升更大。\n类似赛道中也实装了苍穹战线格拉默，速度需要至少达到135。"
+    )
+
+
+def test_空行是段落分隔不会被拍平():
+    # 展平后的相邻模板之间隔一个空行，那是有意义的结构。
+    assert join_broken_lines("开始\n\n显示内容") == "开始\n\n显示内容"
+
+
+def test_列表项与缩进行另起一行():
+    # `*` 是 MediaWiki 列表项：它自己起一行，后面的续行接回它，
+    # 但下一个 `*` 必须另起一行，否则两条列表项会粘成一条。
+    text = "Dot手选择：\n*\n海瑟音\n：现版本核心。\n*其他生存位在此不作推荐。"
+    assert join_broken_lines(text) == (
+        "Dot手选择：\n*海瑟音：现版本核心。\n*其他生存位在此不作推荐。"
+    )
+
+
+def test_表格骨架行不会被并进上一句():
+    text = '前一句还没说完\n{| class="wikitable"\n! 3.0 前\n|-'
+    assert join_broken_lines(text) == text
+
+
+def test_字段列表以分号结尾时保留换行():
+    # 展平后的字段列表用「；」分隔，行尾是「；」说明这一条已经结束，
+    # 下一行是另一条字段 —— 接在一起会读成「4件套；隧洞遗器2：…」这种断不开的串。
+    text = "隧洞遗器1：哀歌覆国的诗人；4件套；\n隧洞遗器2：恶海逐波的船长；4件套"
+    assert join_broken_lines(text) == text
+
+
+def test_合并只动换行不丢任何字符():
+    # 不变量：去掉换行之后，合并前后必须逐字相同。
+    # 这条比「看起来对不对」更硬 —— 排版可以商量，吞字不行。
+    text = (
+        "但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n提供的暴击率更高。\n\n"
+        "类似赛道中也实装了\n苍穹战线格拉默\n，速度需要至少达到135。\n"
+        "* 列表项\n: 缩进行\n{| class=\"wikitable\""
+    )
+    out = join_broken_lines(text)
+    assert out.replace("\n", "") == text.replace("\n", "")
+
+
+def test_合并是幂等的():
+    # 整页可能被重复调用（前端重开弹窗不会重算，但函数本身不该有状态），
+    # 跑两遍不能越合越少。
+    text = "但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n提供的暴击率更高。"
+    once = join_broken_lines(text)
+    assert join_broken_lines(once) == once
+
+
+def test_省略号结尾也算说完():
+    assert join_broken_lines("他停住了……\n第二天") == "他停住了……\n第二天"
+
+
+def test_没有换行时原样返回():
+    assert join_broken_lines("甲。乙。丙。") == "甲。乙。丙。"
+
+
+def test_整页正文里的断行被合并():
+    rows = [_row(0, "但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n提供的暴击率更高。")]
+    page = assemble_page(rows)
+    assert page["sections"][0]["text"] == "但是一般来说，停转的萨尔索图和繁星竞技场提供的暴击率更高。"
+
+
+def test_命中卡片保留前缀行只合并正文():
+    # 命中卡片第一行是 `标题（小节）` 前缀，以「）」结尾 —— 直接丢给 join_broken_lines
+    # 会被并进正文第一行，前缀就粘在句子前面读不出来了。
+    text = f"{TITLE}（正文）\n但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n提供的暴击率更高。"
+    assert join_hit_text(text, TITLE, "正文") == (
+        f"{TITLE}（正文）\n但是一般来说，停转的萨尔索图和繁星竞技场提供的暴击率更高。"
+    )
+
+
+def test_命中卡片没有前缀时整段合并():
+    # embed_mode=text 的语料（variant b3）没有前缀行，这时整段都该合并。
+    text = "但是一般来说，\n停转的萨尔索图\n和\n繁星竞技场\n提供的暴击率更高。"
+    assert join_hit_text(text, TITLE, "正文") == (
+        "但是一般来说，停转的萨尔索图和繁星竞技场提供的暴击率更高。"
+    )

@@ -23,7 +23,7 @@ from app.agent.tools import ToolContext, get_schemas
 from app.core.config import get_settings
 from app.llm.client import get_llm
 from app.retrieval.hybrid import RetrievalConfig, get_retriever, reset_retriever
-from app.retrieval.page_view import assemble_page
+from app.retrieval.page_view import assemble_page, join_hit_text
 from app.store.db import close_db, db_status, init_db
 from app.store.vector_store import get_vector_store
 
@@ -330,6 +330,11 @@ async def retrieve(req: RetrieveRequest) -> dict:
     结果消费：命中以 `hits[]` 返回，`rank` 从 1 开始、已按最终分数排好序；
     `source` 标明这条是 bm25 / vector / rerank 哪一路贡献的 —— 重排前后的
     来源分布比总分更能说明「提升来自哪里」。
+
+    每条命中给两个文本字段：
+    - `text`：**原样**的入库文本（含 `标题（小节）` 前缀），检索真正吃进去的就是它，
+      评测与排障都看这个字段，契约不变；
+    - `display_text`：同一段文本，只是把被行内模板打断的句子接回一行，给前端展示用。
     """
     retriever = get_retriever(_settings)
     # 只把**请求里真的给了**的字段传下去（None 的一律丢掉），
@@ -374,6 +379,9 @@ async def retrieve(req: RetrieveRequest) -> dict:
                 "page_title": h.chunk.page_title,
                 "section": h.chunk.metadata.get("section", ""),
                 "text": h.chunk.text,
+                "display_text": join_hit_text(
+                    h.chunk.text, h.chunk.page_title, h.chunk.metadata.get("section", "")
+                ),
                 "url": h.chunk.source_url,
                 "last_revision_ts": h.chunk.metadata.get("last_revision_ts", ""),
             }
@@ -402,7 +410,8 @@ async def page(
 
     返回 `{title, game, url, last_revision_ts, chunk_count, char_count, sections[]}`：
     `sections[].section` 是小节路径（如「搭配推荐 > 遗器说明」），`text` 是该小节拼好的正文
-    （已剥掉索引前缀、已去掉小节内的整句重叠，细节见 `retrieval/page_view.py`）。
+    （已剥掉索引前缀、已去掉小节内的整句重叠、并把被行内模板打断的句子接回一行，
+    细节见 `retrieval/page_view.py`）。合并断行只影响这个展示端点，不改库、不改检索。
 
     404 只有一种含义：**这个 collection 里没有这一页**。可能是标题写错，
     也可能是该 variant 根本没抓过这一页 —— 所以 detail 里带上 game 与 variant。
