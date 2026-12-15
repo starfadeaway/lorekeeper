@@ -98,7 +98,7 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
           <input type="checkbox" checked={useBm25} onChange={(e) => setUseBm25(e.target.checked)} />
           BM25
         </label>
-        <label className="switch" title="稠密检索：按语义相似。问题里没出现道具名时（如「攻击力不够还想更快」）只有它管用。">
+        <label className="switch" title="稠密检索：按语义相似度召回。⚠ 在本语料上单独用会翻车：sr-007「攻击力不够还想更快」这类不含道具名的题，实测纯向量 mrr=0（gold 页在 top-3 里一次都没出现），BM25 反而能蹭到第 3。它的价值在于和 BM25 互补走融合，而不是单独用。详见 docs/failure_analysis.md">
           <input type="checkbox" checked={useVector} onChange={(e) => setUseVector(e.target.checked)} />
           向量
         </label>
@@ -132,7 +132,7 @@ export function RetrievePanel({ health, onOpenSettings }: Props) {
 
       <div className="preset-help muted">
         {useBm25 && !useVector && 'A0 仅 BM25：只用词面匹配，最快，低频专名能中'}
-        {!useBm25 && useVector && 'A1 仅向量：只用语义，问题里没道具名时才用得上'}
+        {!useBm25 && useVector && 'A1 仅向量：只用语义相似度；低频专名多的语料上单独用会翻车'}
         {useBm25 && useVector && !useRerank && 'A2 融合：BM25 + 向量取并集后按 RRF 合并排名，兼顾两者'}
         {useBm25 && useVector && useRerank && 'A3 融合+重排：把候选和问题一起送 Cross-Encoder 精排，精度最高也最慢'}
         {!useBm25 && !useVector && '未启用任何检索'}
