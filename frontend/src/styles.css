@@ -1631,8 +1631,19 @@ button.mini {
    这类更具体的选择器会盖掉它 —— 实测踩过：规则写对了却没生效。
    改完必须去浏览器里看实际渲染，别只看 CSS 写没写。
    只改主按钮，其余按钮（ghost / icon-btn / danger）保持原有继承逻辑。
+
+   ⚠️ `.nav-item` 也必须写进排除列表，否则侧栏页签会变成深底深字：
+   全局 `button` 规则给所有按钮 `background: var(--accent)`，页签要的是透明底，
+   所以它在上面把背景改回了 transparent、字色设成 `var(--muted)`。
+   但本条规则的权重是 (0,1,0) —— `:where()` 是 0，可 `:not()` 里的类选择器
+   会把整条规则抬到 (0,1,0) —— 与 `.nav-item` 同权重，而本条在文件更靠后，
+   于是页签的 `color: var(--muted)` 被覆盖成 `var(--on-accent)`。
+   深色主题下 `--on-accent` 是 #04222a（给亮青底配的深墨字），压在深靛侧栏上
+   几乎看不见；浅色主题下它是 #fff，压在近白侧栏上同样看不见。
+   选中项没这个问题：`.nav-item.active` 权重 (0,2,0) 压得住本条。
+   所以现象是「只有未选中的页签变暗」—— 不要误判成主题配色问题。
    ========================================================================== */
-:where(button):not(.ghost, .icon-btn, .danger, .seg, .sample) {
+:where(button):not(.ghost, .icon-btn, .danger, .seg, .sample, .nav-item) {
   color: var(--on-accent);
 }
 
