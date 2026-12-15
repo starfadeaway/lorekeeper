@@ -252,12 +252,22 @@ export function DeliverablePanel({ health }: Props) {
 
   return (
     <div className="retrieve dv">
-      <div className="group-title">
-        交付物任务
-        <span className="muted dv-sub">
-          一次调用产出多份结构化交付物（Markdown + JSON），每条事实带出处与页面修订
-        </span>
-      </div>
+      {/*
+        头部必须和另两个页签用同一个 .chat-head，不能拿 .group-title 顶替：
+        .group-title 是给侧栏分组标签设计的（11px / --faint / uppercase），
+        拿它当页面标题会有三个问题 —— 面板自身 padding 为 0，标题贴死视口顶边；
+        11px + --faint 在深色底上只有约 3.62:1，低于 WCAG AA 的 4.5:1；
+        uppercase 会连副标题一起变形（"Markdown + JSON" 变成 "MARKDOWN + JSON"）。
+        另两个页签（问答 / 检索调试）都是 .chat-head，这里跟上才是一套。
+      */}
+      <header className="chat-head">
+        <div>
+          <h1>交付物任务</h1>
+          <p className="muted">
+            一次调用产出多份结构化交付物（Markdown + JSON），每条事实带出处与页面修订
+          </p>
+        </div>
+      </header>
 
       <div className="controls">
         <textarea
