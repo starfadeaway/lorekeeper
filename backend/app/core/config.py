@@ -60,7 +60,7 @@ class Settings:
     # --- MiniMax：实验 D/E 的对照组（Chat 与 Embedding 各一个）---
     minimax_api_key: str = field(default_factory=lambda: _env("MINIMAX_API_KEY"))
     minimax_base_url: str = field(default_factory=lambda: _env("MINIMAX_BASE_URL", "https://api.minimax.chat/v1"))
-    minimax_chat_model: str = field(default_factory=lambda: _env("MINIMAX_CHAT_MODEL", "MiniMax-M2.5"))
+    minimax_chat_model: str = field(default_factory=lambda: _env("MINIMAX_CHAT_MODEL", "MiniMax-M4"))
     minimax_embed_model: str = field(default_factory=lambda: _env("MINIMAX_EMBED_MODEL", "embo-01"))
     minimax_embed_dim: int = field(default_factory=lambda: _env_int("MINIMAX_EMBED_DIM", 1536))
 
