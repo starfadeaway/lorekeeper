@@ -442,7 +442,7 @@ SearchGuard 用「查询指纹去重 + 连续低置信度」把它压到 4 步 /
 
 | 用途 | 基座 | 调用点 | 计费方 |
 |---|---|---|---|
-| Chat（工具决策 + 生成答案） | DeepSeek ⇄ MiniMax-M2.5 **可切换** | `llm/client.py: chat()` | 对应方 |
+| Chat（工具决策 + 生成答案） | DeepSeek ⇄ MiniMax-M4 **可切换** | `llm/client.py: chat()` | 对应方 |
 | Embedding | SiliconFlow `BAAI/bge-m3` | `llm/client.py: embed()` | SiliconFlow |
 | Rerank | SiliconFlow `BAAI/bge-reranker-v2-m3` | `llm/client.py: rerank()` | SiliconFlow |
 | Judge（评测打分） | SiliconFlow `Qwen/Qwen3-8B` | `llm/client.py: judge()` | SiliconFlow |
