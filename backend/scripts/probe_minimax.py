@@ -1,4 +1,4 @@
-"""MiniMax-M2.5 工具调用协议探测（实验 E 的前置条件）。
+"""MiniMax-M4 工具调用协议探测（实验 E 的前置条件）。
 
 背景：实验 E 要对比 DeepSeek vs MiniMax 做 Chat 基座。
 但 ReAct Agent 依赖 OpenAI 的 tool_calls 协议，如果 MiniMax

@@ -8,7 +8,7 @@ token 额度是独立的硬上限。
 
 所以要分清三种可能，不能只凭「我充了钱」就断定已恢复：
   A. 端点不对 —— 国际站 / 国内站的账号和额度是分开的
-  B. 模型名不对 —— 套餐可能不覆盖 M2.5
+  B. 模型名不对 —— 套餐可能不覆盖 M4
   C. 确实是套餐额度用尽，需要在控制台升级 Token Plan
 
 用法：
@@ -37,7 +37,7 @@ ENDPOINTS = [
     ("国际站", "https://api.minimax.chat/v1"),
     ("国内站", "https://api.minimaxi.com/v1"),
 ]
-MODELS = ["MiniMax-M2.5", "MiniMax-M2", "MiniMax-M1", "abab6.5s-chat", "MiniMax-Text-01"]
+MODELS = ["MiniMax-M4", "MiniMax-M2", "MiniMax-M1", "abab6.5s-chat", "MiniMax-Text-01"]
 
 
 async def try_one(url: str, model: str) -> tuple[bool, str, int]:
@@ -93,7 +93,7 @@ async def main() -> None:
         print("     充值【余额】不等于提升【套餐额度】，需要在控制台单独升级套餐。")
         print("  2. **充值的是另一个站点** —— 国际站 api.minimax.chat 和国内站 api.minimaxi.com")
         print("     账号体系与额度完全独立，充错站的话这里永远 429。")
-        print("  3. **套餐不覆盖 M2.5** —— 老套餐可能只含 M1/Text-01。")
+        print("  3. **套餐不覆盖 M4** —— 老套餐可能只含 M1/Text-01。")
         print()
         print("最快的确认方式：登录 MiniMax 控制台看【账户余额】和【Token Plan 额度】两项，")
         print("看哪一项没动，或者套餐里列的模型名是什么。")

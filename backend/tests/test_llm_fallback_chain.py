@@ -189,7 +189,7 @@ def test_empty_fallbacks_means_no_degradation():
 def test_explicit_model_disables_fallback():
     """实验脚本指定了 model 时绝不降级 —— 那时的诉求就是"就用这个模型"。"""
     llm = _client("minimax")
-    assert llm._fallback_chain(None, "MiniMax-M2.5") == ["deepseek"]
+    assert llm._fallback_chain(None, "MiniMax-M4") == ["deepseek"]
 
 
 # ---------- 3. 降级行为 ----------

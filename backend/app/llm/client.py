@@ -37,8 +37,12 @@ _THINK_CLOSE = "</think>"
 def strip_think(text: str) -> str:
     """剥掉 <think>…</think> 推理块。
 
-    MiniMax-M2.5 把心智链写在 content 里，而 DeepSeek 收到这段会当成普通文本，
+    早期 MiniMax 模型把心智链写在 content 里，而 DeepSeek 收到这段会当成普通文本，
     自己的推理也会被带偏。统一在客户端剥除，上层永远看不到 think 标签。
+
+    实测 MiniMax-M4 已不再这样做 —— 推理改走 usage.completion_tokens_details.reasoning_tokens，
+    content 里只有答案。剥离逻辑保留作兜底：换回老模型、或别的 provider 也输出 think 标签时，
+    链路不会因为没剥而带偏。
 
     未闭合的 <think>（被 max_tokens 截断时很常见）按「从 <think> 到结尾全丢」处理 ——
     宁可少一段文本，也不能把半截推理当答案输出给用户。

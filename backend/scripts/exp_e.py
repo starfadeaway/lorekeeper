@@ -61,7 +61,7 @@ from exp_common import (
 
 MODELS = {
     "E1": None,                       # None = .env 的 deepseek_chat_model
-    "E2": "MiniMax-M2.5",
+    "E2": "MiniMax-M4",
 }
 
 # 评测子集（15 条）与实验 C 完全一致 —— 两个实验要能横向对比，
